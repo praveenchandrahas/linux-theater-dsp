@@ -16,7 +16,7 @@
 **What it does not do, plainly.**
 
 - It is a single-rig, single-seat design. It is not a plugin you drop in, and it has been tuned and measured in one room.
-- Its evidence is synthetic signals plus listening, not a blind test on music; the "better than the fixed matrix" result is for the test items and says nothing yet about music in general.
+- Its evidence is synthetic signals plus listening, not a blind test on music; the "better than the fixed matrix" result is for the test items and says nothing yet about music in general. On the author's rig the presets have been tried by ear on real material and the adaptive engine has run against real PipeWire (owner's report, 2026-12-21; dates, preferred flavours and the engine's latency and CPU on the rig were not recorded; the 4 % and 21 ms are offline figures).
 - It does not replace object audio. Real Atmos and DTS:X go through the Omniphony player (`mpv-object-audio`); this project is for stereo and 5.1 sources.
 - If you have a plain 5.1 or 7.1 system, PipeWire's built-in upmix or a hardware decoder is simpler and probably enough.
 
