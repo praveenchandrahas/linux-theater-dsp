@@ -196,5 +196,11 @@ with tempfile.TemporaryDirectory() as td:
         c2 = L._cli(["--file", p, "--validate"])
         c3 = L._cli(["--file", p, "--init", "nonsense"])
     check("CLI --init, --validate, unknown preset", (c1, c2, c3) == (0, 0, 2) and "OK:" in buf.getvalue() and "unknown preset" in buf.getvalue())
+# the author's ceiling pair is ahead of the seat (Omniphony's measured layout: about 35 degrees off centre, 50 up), not behind it
+a512 = L.default_layout()
+tops = [a512.position(n) for n in a512.heights]
+check("the author's 5.1.2 has its two ceiling speakers ahead of the seat, left then right", len(tops) == 2 and -90 < tops[0][0] < 0 < tops[1][0] < 90
+      and all(30 <= el <= 70 for _, el in tops), str(tops))
+check("... and its upmixers still fit", all(a512.upmix_support()[0].values()))
 print("ALL PASS" if ok else "SOME FAILED")
 sys.exit(0 if ok else 1)
