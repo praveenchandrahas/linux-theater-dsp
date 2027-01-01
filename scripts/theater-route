@@ -58,6 +58,70 @@ ENGINE_OUT = [f"theater-upmix-out:output_AUX{i}" for i in range(4)]    # ambienc
 _slots = LAYOUT.upmix_slots() if UPMIX_OK else {"SL": 6, "SR": 7, "TL": 2, "TR": 3}
 ENGINE_TO_CAM = [_slots["SL"], _slots["SR"], _slots["TL"], _slots["TR"]]      # engine outputs -> CamillaDSP inputs SL, SR, TL, TR (ports of this layout)
 KEEP = object()                                                       # "no decision yet, leave the profile as it is"
+# The object renderer (mpv-object-audio's orender) opens its stream with no channel map: mpv's ports are output_AUX0..N,
+# in the order of the renderer's speaker layout, and WirePlumber links them to the sink by position. On the author's rig
+# that put C and LFE on the ceiling pair (RL RR) and no sound through CamillaDSP (seen 2027-01-01). The order comes from
+# THEATER_RENDER_ORDER, else the renderer's own layout (Omniphony's config), else its usual 5.1.2.
+OMNIPHONY_CONFIG = os.path.expanduser(os.environ.get("THEATER_OMNIPHONY_CONFIG", "~/.config/omniphony/config.yaml"))
+RENDER_DEFAULT = ["FL", "FR", "C", "LFE", "SL", "SR", "TFL", "TFR"]
+SAME = {"C": "FC", "CENTER": "FC", "CENTRE": "FC", "SUB": "LFE", "BL": "SL", "BR": "SR"}
+LEFT_TOP, RIGHT_TOP = {"TFL", "TL", "TML", "TBL", "TSL"}, {"TFR", "TR", "TMR", "TBR", "TSR"}
+
+
+def render_order(path=None):
+    """The renderer's output channels, in order: names as its layout writes them."""
+    env = os.environ.get("THEATER_RENDER_ORDER", "").replace(",", " ").split()
+    if env:
+        return [x.upper() for x in env]
+    try:
+        text = open(path or OMNIPHONY_CONFIG, encoding="utf-8").read()
+    except OSError:
+        return list(RENDER_DEFAULT)
+    m = re.search(r"^(\s*)current_layout:\s*$", text, re.M)
+    if not m:
+        return list(RENDER_DEFAULT)
+    names, base = [], len(m.group(1))
+    for line in text[m.end():].splitlines():
+        if line.strip() and len(line) - len(line.lstrip()) <= base:
+            break                                       # the layout's block has ended
+        n = re.match(r"^\s*-\s*name:\s*['\"]?([A-Za-z0-9_]+)", line)
+        if n:
+            names.append(n.group(1).upper())
+    return names or list(RENDER_DEFAULT)
+
+
+def layout_port(name):
+    """This layout's port for one of the renderer's speaker names, or None."""
+    name = SAME.get(name, name)
+    if name in LAYOUT.by_name:
+        return LAYOUT.port_names[LAYOUT.by_name[name]["port"]]
+    if name in LEFT_TOP | RIGHT_TOP:                    # the layout's own name for a height speaker: left or right by azimuth
+        tops = [c for c in LAYOUT.channels if c["role"] == "height" and (c["azimuth"] < 0) == (name in LEFT_TOP)]
+        if len(tops) == 1:
+            return LAYOUT.port_names[tops[0]["port"]]
+    return None
+
+
+def mpv_ports(out, order=None):
+    """{this layout's port: mpv's output port feeding it}. Named ports map to themselves; unnamed ones (output_AUXn) map
+    by the renderer's order, and only when there are exactly as many as it has speakers, each with a port here.
+    Second value: why unnamed ports were left alone, or None."""
+    named = {p: f"mpv:output_{p}" for p in PORTS if f"mpv:output_{p}" in out}
+    if named:
+        return named, None
+    aux = sorted((x for x in out if re.fullmatch(r"mpv:output_AUX\d+", x)), key=lambda x: int(x.rsplit("AUX", 1)[1]))
+    if not aux:
+        return {}, None
+    order = order or render_order()
+    if len(aux) != len(order):
+        return {}, f"mpv {len(aux)}ch unnamed, the renderer has {len(order)} speakers: left as PipeWire linked it"
+    got = {}
+    for i, name in enumerate(order):
+        p = layout_port(name)
+        if p is None or p in got:
+            return {}, f"mpv {len(aux)}ch unnamed: the renderer's {name} has no port here, left as PipeWire linked it"
+        got[p] = f"mpv:output_AUX{i}"
+    return got, None
 
 
 def log(msg):
@@ -145,7 +209,7 @@ def apply(mode, out=None, profile="film"):
     if out is None or inn is None:
         return None
     usb = resolve_usb(inn)
-    mpv = [p for p in PORTS if f"mpv:output_{p}" in out]
+    mpv, unmapped = mpv_ports(out)
     apps = stereo_apps(out)
     cam_out_up = all(cam_out(i) in out for i in range(N))
     cam_in_up = all(cam_in(i) in inn for i in range(N))
@@ -165,16 +229,24 @@ def apply(mode, out=None, profile="film"):
         if eng:
             parts.append(eng)
     if not mpv:
+        parts = ([unmapped] if unmapped else []) + parts
         return "; ".join(parts) if parts else "idle"
     return "; ".join([route_mpv(g, mpv, mode, dsp_ready, usb_up, usb)] + parts)
 
 
 def route_mpv(g, mpv, mode, dsp_ready, usb_up, usb):
+    """mpv: {this layout's port: mpv's output port}."""
     def direct(p):
-        return f"mpv:output_{p}", f"{usb}:playback_{p}"
+        return mpv[p], f"{usb}:playback_{p}"
 
     def via(p):
-        return f"mpv:output_{p}", cam_in(PORTS.index(p))
+        return mpv[p], cam_in(PORTS.index(p))
+
+    def strays(keep):
+        """mpv's other links into the interface or CamillaDSP: WirePlumber's by position, for unnamed ports."""
+        for a, b in list(g.links):
+            if a in mpv.values() and (b.startswith(f"{usb}:") or b.startswith("camilladsp-capture:")) and (a, b) not in keep:
+                g.delete(a, b)
 
     use_dsp = (mode == "on") and dsp_ready
 
@@ -185,6 +257,7 @@ def route_mpv(g, mpv, mode, dsp_ready, usb_up, usb):
         if all(g.has(*via(p)) for p in mpv):
             for p in mpv:
                 g.delete(*direct(p))                       # only now drop the direct route
+            strays({via(p) for p in mpv})
             return f"mpv {len(mpv)}ch via CamillaDSP"
         for a, b in added:                                  # could not build it all: roll back
             g.delete(a, b)
@@ -196,6 +269,7 @@ def route_mpv(g, mpv, mode, dsp_ready, usb_up, usb):
         if all(g.has(*direct(p)) for p in mpv):
             for p in mpv:
                 g.delete(*via(p))
+            strays({direct(p) for p in mpv})
             why = "EQ off" if mode == "off" else "CamillaDSP not ready"
             return f"mpv {len(mpv)}ch direct ({why})"
     return f"mpv {len(mpv)}ch: USB interface not found"
@@ -617,16 +691,23 @@ def collect_status():
         n = sum(g.has(f"{name}:output_{p}", cam_in(i)) for p in ports for i in ((FL_IN, FR_IN) if p == "MONO" else (FL_IN,) if p == "FL" else (FR_IN,)))
         total = sum(2 if p == "MONO" else 1 for p in ports)
         d["apps"].append({"name": name, "patched": n, "total": total})
-    mpv = [p for p in PORTS if f"mpv:output_{p}" in out]
+    ports, unmapped = mpv_ports(out)
+    mpv = list(ports)
+    m = d["mpv"]
+    if unmapped:                                          # playing, but its unnamed channels couldn't be placed
+        m["playing"], m["verdict"] = True, "unmapped"
+        m["why"] = unmapped
+        return d
     if not mpv:
         return d
-    m = d["mpv"]
     m["playing"], m["channels"] = True, mpv
+    if any("AUX" in x for x in ports.values()):
+        m["unnamed"] = {p: x.split(":output_", 1)[1] for p, x in ports.items()}    # which of mpv's AUX ports feeds each
     src = mpv_source()
     m["source"] = ({"codec": src["codec"], "profile": src["profile"], "channels": src["channels"], "kind": src["kind"], "why": src["why"]}
                    if src else None)
-    dd = sum(g.has(f"mpv:output_{p}", f"{usb}:playback_{p}") for p in mpv)
-    v = sum(g.has(f"mpv:output_{p}", cam_in(PORTS.index(p))) for p in mpv)
+    dd = sum(g.has(ports[p], f"{usb}:playback_{p}") for p in mpv)
+    v = sum(g.has(ports[p], cam_in(PORTS.index(p))) for p in mpv)
     o = sum(g.has(cam_out(i), f"{usb}:playback_{p}") for i, p in enumerate(PORTS))
     m["route"] = {"via": v, "direct": dd, "to_usb": o, "channels": len(mpv)}
     d["usb_up"] = all(f"{usb}:playback_{p}" in inn for p in PORTS)
@@ -668,11 +749,16 @@ def render_status(d):
     if not m["playing"]:
         print("mpv:           not playing")
         return
+    if m["verdict"] == "unmapped":
+        print(f"mpv:           playing; {m['why']}")
+        print("=> NOT routed: its channels may reach the wrong speakers. Set THEATER_RENDER_ORDER to the renderer's speaker order.")
+        return
     src = m["source"]
     print("Source:        " + (f"{src['codec']} {src['profile']} {src['channels']}ch -> {src['kind']} ({src['why']})" if src else
                                "not identified (mpv IPC socket missing or no audio track yet; see 'eq source')"))
     r = m["route"]
-    print(f"mpv:           {len(m['channels'])} channels ({' '.join(m['channels'])})")
+    print(f"mpv:           {len(m['channels'])} channels ({' '.join(m['channels'])})"
+          + (f", unnamed, placed by the renderer's order ({' '.join(f'{v}->{k}' for k, v in m['unnamed'].items())})" if m.get("unnamed") else ""))
     print(f"Route:         via CamillaDSP {r['via']}/{r['channels']}   direct {r['direct']}/{r['channels']}   CamillaDSP -> USB {r['to_usb']}/{N}")
     if m["verdict"] == "usb-missing":
         print("=> USB interface not connected: nothing can be routed to the rig; audio plays on the default")

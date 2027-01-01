@@ -92,6 +92,43 @@ check("USB interface missing handled", T.apply("on"), "mpv 8ch: USB interface no
 T.PW_LINK = "/nonexistent"
 check("PipeWire unreachable -> None", T.apply("on"), None)
 
+# ------------------------------------------------------------------ the object renderer's unnamed ports (output_AUXn)
+T.PW_LINK = f"{HERE}/fake-pw-link"
+
+
+def mpv_aux_up(st, n=8):                  # WirePlumber links unnamed ports to the sink by position
+    for i in range(n):
+        st["out"].append(f"mpv:output_AUX{i}")
+        st["links"].append([f"mpv:output_AUX{i}", f"{U}:playback_{P[i]}"])
+
+
+def aux_links():
+    return sorted((a.split("_", 1)[1], b.split(":", 1)[1]) for a, b in load()["links"] if a.startswith("mpv"))
+
+
+os.environ["THEATER_RENDER_ORDER"] = "FL FR C LFE SL SR TFL TFR"
+st = {"out": [], "in": [f"{U}:playback_{p}" for p in P], "links": []}
+cam_up(st); mpv_aux_up(st); save(st)
+check("renderer's 8 unnamed ch, EQ on -> via CamillaDSP", (T.apply("on"), counts()), ("mpv 8ch via CamillaDSP", (0, 8, 8)))
+check("unnamed ch placed by the renderer's order (C->FC, LFE->LFE, TFL/TFR->the ceiling pair)", aux_links(),
+      sorted([("AUX0", "input_1"), ("AUX1", "input_2"), ("AUX2", "input_5"), ("AUX3", "input_6"),
+              ("AUX4", "input_7"), ("AUX5", "input_8"), ("AUX6", "input_3"), ("AUX7", "input_4")]))
+check("EQ off: unnamed ch direct to the right ports, WirePlumber's positional links gone", (T.apply("off"), counts(), aux_links()),
+      ("mpv 8ch direct (EQ off)", (8, 0, 8), sorted([("AUX0", "playback_FL"), ("AUX1", "playback_FR"), ("AUX2", "playback_FC"),
+       ("AUX3", "playback_LFE"), ("AUX4", "playback_SL"), ("AUX5", "playback_SR"), ("AUX6", "playback_RL"), ("AUX7", "playback_RR")])))
+check("EQ on again, stable", (T.apply("on"), T.apply("on"), counts()), ("mpv 8ch via CamillaDSP", "mpv 8ch via CamillaDSP", (0, 8, 8)))
+s = load(); mpv_down(s); mpv_aux_up(s, 6); save(s)
+before = aux_links()
+check("6 unnamed ch against an 8-speaker order: said, and left alone", (T.apply("on").startswith("mpv 6ch unnamed"), aux_links()), (True, before))
+check("eq status marks it unmapped", T.collect_status()["mpv"]["verdict"], "unmapped")
+del os.environ["THEATER_RENDER_ORDER"]
+yml = os.path.join(tmp, "omniphony.yaml")
+open(yml, "w").write("render:\n input_mode: pipe\n current_layout:\n   radius_m: 1.0\n   speakers:\n     - name: FL\n       x: -0.4\n"
+                     "     - name: FR\n     - name: C\n     - name: LFE\n     - name: SL\n     - name: SR\n     - name: TFL\n     - name: TFR\n"
+                     " other:\n   - name: NOTME\n")
+check("the renderer's order read from Omniphony's layout", T.render_order(yml), ["FL", "FR", "C", "LFE", "SL", "SR", "TFL", "TFR"])
+check("no Omniphony file: the usual 5.1.2", T.render_order(os.path.join(tmp, "none.yaml")), T.RENDER_DEFAULT)
+
 # ------------------------------------------------------------------ Chrome patching and profile selection
 import socket, stat, threading
 T.PW_LINK = f"{HERE}/fake-pw-link"
