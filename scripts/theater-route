@@ -57,6 +57,12 @@ ENGINE_IN = [f"theater-upmix-in:input_{p}" for p in ("FL", "FR")]
 ENGINE_OUT = [f"theater-upmix-out:output_AUX{i}" for i in range(4)]    # ambience L, R, ceiling feeds -> CamillaDSP inputs SL, SR, TL, TR
 _slots = LAYOUT.upmix_slots() if UPMIX_OK else {"SL": 6, "SR": 7, "TL": 2, "TR": 3}
 ENGINE_TO_CAM = [_slots["SL"], _slots["SR"], _slots["TL"], _slots["TR"]]      # engine outputs -> CamillaDSP inputs SL, SR, TL, TR (ports of this layout)
+CAMILLA_UNIT = os.environ.get("THEATER_CAMILLA_UNIT", "camilladsp.service")
+CAMILLA_JOURNAL = os.environ.get("THEATER_CAMILLA_JOURNAL")           # tests: a file read in place of CamillaDSP's journal
+STALL_WINDOW = float(os.environ.get("THEATER_STALL_WINDOW", "10"))    # s of CamillaDSP's log looked at, and how often, while something feeds it
+STALL_LINES = int(os.environ.get("THEATER_STALL_LINES", "5"))         # short captures in that window that mean it is stuck
+STALL_HOLD = float(os.environ.get("THEATER_STALL_HOLD", "120"))       # s between two restarts for it
+STALL_RE = re.compile(r"Capture: waited \S+ but only got ([1-9][0-9]*) of [0-9]+ bytes")
 KEEP = object()                                                       # "no decision yet, leave the profile as it is"
 # The object renderer (mpv-object-audio's orender) opens its stream with no channel map: mpv's ports are output_AUX0..N,
 # in the order of the renderer's speaker layout, and WirePlumber links them to the sink by position. On the author's rig
@@ -501,6 +507,7 @@ class Switcher:
     def __init__(self):
         self.last_switch, self.idle_since, self.mpv_since, self.src, self.src_t = -1e9, None, None, None, -1e9
         self.app_since, self.engine_since = None, None
+        self.feed_since, self.stall_look, self.stall_restart = None, -1e9, -1e9
 
 
 def engine_service(action):
@@ -533,6 +540,58 @@ def engine_watch(out, sw, cur, now):
         return (f"adaptive engine did not come up within {ENGINE_GRACE:g} s: using the fixed upmix "
                 f"(check: systemctl --user status {ENGINE_UNIT}; retry with 'eq engine on')")
     return None
+
+
+def camilla_journal(secs):
+    """The last secs seconds of CamillaDSP's log, or "" if it can't be read."""
+    if CAMILLA_JOURNAL:
+        try:
+            with open(CAMILLA_JOURNAL) as f:
+                return f.read()
+        except OSError:
+            return ""
+    try:
+        r = subprocess.run(["journalctl", "--user", "-u", CAMILLA_UNIT, "--since", f"-{int(secs)}s", "-o", "cat", "--no-pager"],
+                           capture_output=True, text=True, timeout=5)
+        return r.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def camilla_restart():
+    try:
+        return subprocess.run(["systemctl", "--user", "restart", CAMILLA_UNIT], capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def stalled(text):
+    """CamillaDSP's log shows a stuck capture: data arrives but only a trickle of it. A capture of 0 bytes is only silence (nothing playing)."""
+    return len(STALL_RE.findall(text or "")) >= STALL_LINES
+
+
+def feeding(links):
+    """Something other than CamillaDSP's own chain sends sound into it."""
+    return any(b.startswith("camilladsp-capture:") for _, b in links)
+
+
+def stall_watch(fed, sw, now):
+    """CamillaDSP can keep running yet pass on only a trickle, so the speakers get almost silence while its own meters still show
+    levels (seen on 1 Jan 2027 after the USB interface was plugged in again; a restart cured it). While something feeds it, look at
+    its log every STALL_WINDOW s and restart it when its capture keeps coming up short. Returns a log line or None."""
+    if not fed:
+        sw.feed_since = None
+        return None
+    sw.feed_since = now if sw.feed_since is None else sw.feed_since
+    if now - sw.feed_since < STALL_WINDOW or now - sw.stall_look < STALL_WINDOW or now - sw.stall_restart < STALL_HOLD:
+        return None
+    sw.stall_look = now
+    if not stalled(camilla_journal(STALL_WINDOW)):
+        return None
+    sw.stall_restart = now
+    if camilla_restart():
+        return f"CamillaDSP was passing on almost nothing (its capture kept coming up short for {STALL_WINDOW:g} s): restarted it"
+    return f"CamillaDSP was passing on almost nothing, and restarting it failed (check: systemctl --user status {CAMILLA_UNIT})"
 
 
 def run_seteq(profile):
@@ -621,6 +680,12 @@ def daemon():
                         log(note)
                         out = port_set("-o") or out         # CamillaDSP was restarted: take its new ports
                     msg = apply(mode, out, current_profile())
+                    stuck = None if note else stall_watch(mode == "on" and feeding(read_links()), sw, time.time())
+                    if stuck:
+                        log(stuck)
+                        notify("Sound restarted", "CamillaDSP had stalled")
+                        out = port_set("-o") or out
+                        msg = apply(mode, out, current_profile())
                 except Exception as e:                      # never let the daemon die over one bad tick
                     msg = f"error: {e}"
                 last_sig = sig

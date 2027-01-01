@@ -336,5 +336,32 @@ check("eq engine on clears the failure", T.engine_state(), "on")
 check("engine off -> stereo upmix is the fixed one", T.with_flavour("stereo", T.DEFAULT_FLAVOUR, False), "stereo:balanced")
 check("bed and film unaffected by the engine setting", (T.with_flavour("bed", T.DEFAULT_FLAVOUR, True), T.with_flavour("film", T.DEFAULT_FLAVOUR, True)), ("bed:balanced", "film"))
 
+# a stalled CamillaDSP (1 Jan 2027: running, meters moving, speakers nearly silent until it was restarted)
+W = "2027-01-01 13:30:{:02d}.5 WARN [camillalib::pipewire_backend::device] <src/pipewire_backend/device.rs:{}> {}"
+STUCK = "\n".join(W.format(i, 1083, "Capture: waited 1s but only got 8192 of 32768 bytes, skipping chunk") + "\n"
+                  + W.format(i, 443, "PipeWire playback: buffer empty, outputting silence") for i in range(10))
+IDLE = "\n".join(W.format(i, 1083, "Capture: waited 1s but only got 0 of 32768 bytes, skipping chunk") for i in range(10))
+check("stall: a capture that keeps coming up short is a stall", T.stalled(STUCK), True)
+check("stall: empty captures are only silence, not a stall", T.stalled(IDLE), False)
+check("stall: a few short captures (a stream starting or stopping) are not a stall", T.stalled("\n".join(STUCK.splitlines()[:6])), False)
+check("stall: nothing in the log", T.stalled(""), False)
+check("stall: fed = something linked into CamillaDSP's capture",
+      (T.feeding({("mpv:output_AUX0", "camilladsp-capture:input_1")}), T.feeding({("camilladsp-playback:output_1", f"{U}:playback_FL")})), (True, False))
+jf = f"{tmp}/journal.txt"; open(jf, "w").write(STUCK); T.CAMILLA_JOURNAL = jf
+restarts = []; T.camilla_restart = lambda: restarts.append(1) or True
+sw = T.Switcher()
+check("stall: nothing fed -> never looks", (T.stall_watch(False, sw, 100.0), restarts), (None, []))
+check("stall: just started feeding -> waits a window first", (T.stall_watch(True, sw, 200.0), restarts), (None, []))
+note = T.stall_watch(True, sw, 200.0 + T.STALL_WINDOW)
+check("stall: stuck for a window -> restarts CamillaDSP", ("restarted it" in (note or ""), restarts), (True, [1]))
+check("stall: still stuck right after -> holds off", (T.stall_watch(True, sw, 200.0 + 3 * T.STALL_WINDOW), restarts), (None, [1]))
+check("stall: stuck again after the hold -> restarts again", (bool(T.stall_watch(True, sw, 200.0 + T.STALL_WINDOW + T.STALL_HOLD)), restarts), (True, [1, 1]))
+open(jf, "w").write(IDLE); sw = T.Switcher(); restarts.clear()
+T.stall_watch(True, sw, 500.0)
+check("stall: a healthy log -> left alone", (T.stall_watch(True, sw, 500.0 + T.STALL_WINDOW), restarts), (None, []))
+T.camilla_restart = lambda: False; open(jf, "w").write(STUCK); sw = T.Switcher()
+T.stall_watch(True, sw, 900.0)
+check("stall: a failed restart is said so", "restarting it failed" in (T.stall_watch(True, sw, 900.0 + T.STALL_WINDOW) or ""), True)
+
 print("\nALL PASS" if ok else "\nSOME FAILED")
 sys.exit(0 if ok else 1)
