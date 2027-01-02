@@ -2,9 +2,16 @@ site_name: linux-theater-dsp
 site_description: >-
   Stereo and 5.1 upmixer (to 5.1.2, with ceiling channels), PipeWire routing and a CamillaDSP
   room-correction profile generator for a Linux software-defined home theatre.
+site_url: https://praveenchandrahas.github.io/linux-theater-dsp/
 repo_url: https://github.com/praveenchandrahas/linux-theater-dsp
 repo_name: praveenchandrahas/linux-theater-dsp
+edit_uri: edit/main/docs/
 docs_dir: docs
+validation:
+  links:
+    absolute_links: warn
+    unrecognized_links: warn
+    anchors: warn
 theme:
   name: material
   palette:
@@ -16,17 +23,41 @@ theme:
       scheme: slate
       primary: black
       toggle: {icon: material/brightness-4, name: Switch to light mode}
-  features: [navigation.instant, navigation.sections, navigation.top, toc.integrate, content.code.copy]
+  features: [navigation.instant, navigation.sections, navigation.top, navigation.footer, toc.integrate, search.suggest, search.highlight, content.code.copy, content.action.edit]
 markdown_extensions:
   - admonition
+  - attr_list
+  - md_in_html
   - pymdownx.details
   - pymdownx.superfences
+  - pymdownx.tabbed: {alternate_style: true}
+  - pymdownx.keys
   - tables
   - toc:
       permalink: true
 nav:
   - Home: index.md
-  - Install: install.md
-  - Usage: usage.md
-  - Configuration: configuration.md
-  - Design notes: design-notes.md
+  - Using linux-theater-dsp:
+      - Overview: user/index.md
+      - Install: install.md
+      - First run: user/first-run.md
+      - Everyday use (the eq command): usage.md
+      - Profiles and upmixes: user/profiles.md
+      - Your speakers and room: configuration.md
+      - Troubleshooting: user/troubleshooting.md
+      - Reference:
+          - Commands: user/commands.md
+          - Settings (environment): user/settings.md
+          - Files, and what it changes: user/files.md
+      - Background:
+          - How it differs from other upmixers: design-notes.md
+  - Developing linux-theater-dsp:
+      - Overview: dev/index.md
+      - How it is built: dev/architecture.md
+      - Code map: dev/code-map.md
+      - Interfaces and siblings: dev/interfaces.md
+      - Testing: dev/testing.md
+      - Conventions: dev/conventions.md
+      - Packaging and releases: dev/releasing.md
+  - Status (main project): https://github.com/praveenchandrahas/Software-Defined-Home-Theatre/blob/main/docs/status.md
+  - Changelog: https://github.com/praveenchandrahas/linux-theater-dsp/blob/main/CHANGELOG.md
