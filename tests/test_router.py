@@ -17,6 +17,38 @@ T = importlib.util.module_from_spec(spec)
 loader.exec_module(T)
 P, U = T.PORTS, T.USB
 
+# These tests run on machines that are a live theatre, so nothing here may reach this computer's real services, player
+# or DSP. Every way out is stood in for before the first test (sections below swap in their own stand-ins), and the
+# tripwire makes any program that slipped through fail the run instead of running: systemctl could start or stop
+# theater-upmix.service or restart CamillaDSP, and the real set-eq.py would rewrite CamillaDSP's config and reload it.
+T.MPV_SOCK = f"{tmp}/no-mpv.sock"                  # not the running player's socket
+T.CONFIG = f"{tmp}/no-config.yml"                  # not CamillaDSP's config
+T.SETEQ = f"{tmp}/no-set-eq.py"                    # not the real set-eq.py (a section below sets its own fake)
+T.CAMILLA_JOURNAL = f"{tmp}/no-journal.txt"        # CamillaDSP's log is read from here, never from journalctl
+T.service_state = lambda name: "inactive"
+T.engine_service = lambda action: None
+T.camilla_restart = lambda: False
+T.notify = lambda *a, **k: None
+REAL_SETEQ = os.path.realpath(os.path.join(HERE, "..", "scripts", "set-eq.py"))
+
+
+class _Tripwire:
+    """T's subprocess module, refusing the programs that act on this computer's theatre."""
+    def __getattr__(self, name):
+        return getattr(_subprocess, name)
+
+    @staticmethod
+    def run(cmd, *a, **k):
+        argv = [str(x) for x in (cmd if isinstance(cmd, (list, tuple)) else [cmd])]
+        if os.path.basename(argv[0]) in ("systemctl", "journalctl", "notify-send") or \
+                any(os.path.realpath(x) == REAL_SETEQ for x in argv):
+            raise AssertionError(f"a test reached a real program: {' '.join(argv)}")
+        return _subprocess.run(cmd, *a, **k)
+
+
+import subprocess as _subprocess  # noqa: E402
+T.subprocess = _Tripwire()
+
 
 def save(st):
     json.dump(st, open(os.environ["FAKE_PW_STATE"], "w"))
@@ -64,6 +96,20 @@ def check(name, got, want):
     good = got == want
     ok &= good
     print(("PASS" if good else "FAIL"), name, got, "" if good else f"(wanted {want})")
+
+
+def refused(cmd):
+    try:
+        T.subprocess.run(cmd, capture_output=True, timeout=5)
+    except AssertionError:
+        return True
+    return False
+
+
+check("tripwire: systemctl, journalctl, notify-send and the real set-eq.py are refused, other programs run",
+      (refused(["systemctl", "--user", "is-active", "theater-upmix.service"]), refused(["journalctl", "--user"]),
+       refused(["notify-send", "x"]), refused([sys.executable, REAL_SETEQ, "--default"]), refused(["true"])),
+      (True, True, True, True, False))
 
 
 st = {"out": [], "in": [f"{U}:playback_{p}" for p in P], "links": []}
