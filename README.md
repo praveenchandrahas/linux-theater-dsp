@@ -4,16 +4,16 @@
 
 > **Part of the [Software Defined Home Theatre](https://github.com/praveenchandrahas/Software-Defined-Home-Theatre) project.** The main repository holds the documentation, build log, results and the installer checks; this is one of its parts. Sibling repositories: [mpv-object-audio](https://github.com/praveenchandrahas/mpv-object-audio) (player and Atmos wrapper) · [Roomtone](https://github.com/praveenchandrahas/Roomtone) (measurement, autocal, status page, mpv overlay) · [seekthumbs](https://github.com/praveenchandrahas/seekthumbs) (seek-bar thumbnails) · [mpv-shelf](https://github.com/praveenchandrahas/mpv-shelf) (film browser for mpv).
 
-**Full docs:** https://praveenchandrahas.github.io/linux-theater-dsp/ — install, usage, configuration (room.json/layout.py), and design notes vs. EasyEffects and PipeWire's upmix.
+**Documentation:** https://praveenchandrahas.github.io/linux-theater-dsp/ — a [user guide](https://praveenchandrahas.github.io/linux-theater-dsp/user/) (install, first run, the `eq` command, profiles and upmixes, your speakers and room, troubleshooting, and a reference of every command, setting and file) and a [developer guide](https://praveenchandrahas.github.io/linux-theater-dsp/dev/) (how it is built, code map, interfaces with the sibling projects, testing, releases), both written from the code.
 
-**Stereo and 5.1 upmixer (to 5.1.2, with ceiling channels), PipeWire routing and a CamillaDSP room-correction profile generator** for a Linux software-defined home theatre. Written for one 5.1.2 rig (see "Adapting" below), but the upmixers (`scripts/upmix.py`, `scripts/upmix_engine.py`) are two small numpy-only files you can read and reuse on their own.
+**Stereo and 5.1 upmixer (to 5.1.2, with ceiling channels), PipeWire routing and a CamillaDSP room-correction profile generator** for a Linux software-defined home theatre. Written for one 5.1.2 rig (see "Adapting" below), but the upmixers (`scripts/upmix.py`, `scripts/upmix_engine.py`) are two small files, needing only numpy (and scipy for the engine), that you can read and reuse on their own.
 
 - **`eq`** (the `theater-route` command) watches PipeWire and keeps the right audio paths linked into CamillaDSP, and switches the profile by what is playing
   (`eq status`, `eq ensure`, `eq prepare FILE`, `eq source`, `eq engine on|off`, `eq flavour ...`).
 - **`set-eq.py`** generates and loads the CamillaDSP configuration (bass EQ, delays, trims, crossovers, height bass management) for each profile: `film` (no upmix), `bed` (5.1 to 5.1.2),
   `stereo` (2.0 to 5.1.2, fixed or adaptive).
 - **`upmix.py`** holds the fixed upmix presets as CamillaDSP mixer definitions; **`upmix_engine.py`** is the adaptive ambience engine (a PipeWire filter that steers the ambience and ceiling feeds by how
-  correlated the stereo input is; about 4 % CPU and 21 ms by the author's measurement). The router starts and stops it while the adaptive stereo profile is active; without numpy and scipy it falls back to the fixed matrix.
+  correlated the stereo input is; about 4 % CPU and 21 ms by the author's measurement). The router starts and stops it while the adaptive stereo profile is active; if it does not come up (for example, without scipy), the router falls back to the fixed matrix.
 
 ## Install (pre-release, experimental)
 
@@ -22,7 +22,7 @@ Releases are marked **pre-release** on the [releases page](https://github.com/pr
 ```sh
 sha256sum -c --ignore-missing SHA256SUMS
 sudo apt install ./linux-theater-dsp_0.1.0_all.deb
-theater-setup --dry-run   # then: theater-setup install
+theater-setup --dry-run install   # then: theater-setup install
 ```
 
 Full install steps, what was checked, and running from a clone instead of the `.deb`: see [docs/install.md](https://praveenchandrahas.github.io/linux-theater-dsp/install/).
@@ -35,10 +35,10 @@ Full install steps, what was checked, and running from a clone instead of the `.
 - Player and hardware options (ffmpeg's `surround` filter, a receiver's Dolby Surround or DTS Neural:X) are either also fixed matrices for standard layouts or closed.
 
 **What is different here, and why.**
-1. **The target is not a standard layout.** The rig is 5.1 plus two ceiling speakers (5.1.2) behind a Z906, with different speakers at the front, the sides and the ceiling. Generic upmixers stop at 5.1 or 7.1. `upmix.py` produces 5.1.2: it shares the phantom centre with a real centre speaker, sends only the *side* signal (L minus R, band-limited, decorrelated, delayed 12 to 17 ms) to the surrounds, and feeds the heights from the same ambience, high-passed and delayed more. Mono material (a voice) gives no side signal, so nothing is thrown behind or above you.
+1. **The target is not a standard layout.** The rig is 5.1 plus two ceiling speakers (5.1.2) behind a Z906, with different speakers at the front, the sides and the ceiling. Generic upmixers stop at 5.1 or 7.1. `upmix.py` produces 5.1.2: it shares the phantom centre with a real centre speaker, sends only the *side* signal (L minus R, band-limited, decorrelated, delayed 12 to 17 ms in the default flavour) to the surrounds, and feeds the heights from the same ambience, high-passed and delayed more. Mono material (a voice) gives no side signal, so nothing is thrown behind or above you.
 2. **It sits in front of the room correction, not instead of it.** The upmix is written as CamillaDSP blocks, so everything after it (per-speaker delays measured with a mic, level trims, bass EQ, bass management for the heights, tone match) works on the result exactly as on a native Atmos feed. A generic upmixer in the sound server cannot know about those, and a room-corrected 8-channel chain cannot be bolted onto an effects plugin without redoing the routing.
 3. **It is measurable.** The harness in `tools/upmixtest` scores an upmixer on synthetic signals where the right answer is known (an instrument panned into a mix with reverb): ambience kept in the surrounds minus instrument leaking into them, in dB. That is how the fixed and adaptive versions were compared, rather than by a general sense of "wider".
-4. **An adaptive mode exists.** `upmix_engine.py` steers the ambience and ceiling feeds by how correlated the input is, which a fixed matrix (the only thing CamillaDSP can do on its own) cannot. If numpy or scipy is missing, it falls back to the fixed matrix.
+4. **An adaptive mode exists.** `upmix_engine.py` steers the ambience and ceiling feeds by how correlated the input is, which a fixed matrix (the only thing CamillaDSP can do on its own) cannot. If the engine does not come up (for example, because scipy is missing), the router falls back to the fixed matrix.
 
 **What it does not do, plainly.**
 - It is a single-rig, single-seat design. It is not a plugin you drop in, and it has been tuned and measured in one room.
@@ -54,7 +54,7 @@ Needs Python 3 with PyYAML, numpy and scipy, PipeWire (`pw-link`) and [CamillaDS
 
 ```bash
 git clone https://github.com/praveenchandrahas/linux-theater-dsp && cd linux-theater-dsp
-tests/run.sh                    # 149 checks, no hardware
+tests/run.sh                    # the tests, no audio hardware (see the developer guide's Testing page first)
 ./scripts/make-default.sh       # writes and loads the standing profile, installs the router and `eq`, enables the services
 ```
 
