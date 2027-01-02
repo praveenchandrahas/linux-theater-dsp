@@ -30,12 +30,15 @@ server in the test; CamillaDSP's journal by a file (`THEATER_CAMILLA_JOURNAL`); 
 
 ## What the tests touch
 
-Most files only work in temporary folders. `tests/test_router.py` is the exception: it calls the router's `manage()`
-a few times before it replaces `service_state` and `engine_service` with stand-ins, and before it points `MPV_SOCK` at
-its own socket. In that stretch the router's real `systemctl --user is-active` / `start` / `stop
-theater-upmix.service` and a read of the real `$XDG_RUNTIME_DIR/theater-mpv.sock` can run. On a computer where the
-theatre is installed, that can start or stop the adaptive engine. Run the suite in CI, in a container, or where those
-services do not exist.
+Every file works in temporary folders and stands in for PipeWire (`tests/fake-pw-link`), `systemctl`, CamillaDSP's log,
+`set-eq.py` and the player's socket. `tests/test_router.py` also loads the router behind a **tripwire**: right after the
+router is loaded, its service helpers, CamillaDSP restart, desktop notices, config path, `set-eq.py` path and mpv
+socket are replaced by stand-ins, and its `subprocess` refuses `systemctl`, `journalctl`, `notify-send` and the real
+`set-eq.py`, failing the run instead. The first check proves the tripwire works. So the suite can run on a computer
+where the theatre is installed; a new test that reaches the real machine fails rather than acting on it.
+
+Before January 2027 the router test called `manage()` before its stand-ins were in place, which could run the real
+`systemctl --user start` or `stop theater-upmix.service`.
 
 ## CI
 
