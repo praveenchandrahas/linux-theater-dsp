@@ -37,7 +37,7 @@ switched off, it goes player → USB sound card, and CamillaDSP does nothing.
 |---|---|---|
 | **Computer** | Linux with PipeWire (`pw-link`) and a systemd user session; Ubuntu 24.04 is what the package is built and tested for | |
 | **Python** | Python 3 with PyYAML and numpy (`set-eq.py` loads the upmix module, which needs numpy) | scipy, for the adaptive engine |
-| **CamillaDSP** | The `camilladsp` program and a user service `camilladsp.service` that runs it on `~/.config/camilladsp/config.yml`. Not packaged here: get it from [its releases](https://github.com/HEnquist/camilladsp/releases), or let the main project's `install.sh` fetch it | |
+| **CamillaDSP** | The `camilladsp` program, built with the PipeWire backend (its `linux-pipewire` release asset), and a user service `camilladsp.service` that runs it on `~/.config/camilladsp/config.yml`. Not packaged here: get it from [its releases](https://github.com/HEnquist/camilladsp/releases), or let the main project's `install.sh` fetch it | |
 | **A sound card** | A multichannel USB interface that PipeWire shows as one sink (the author's is 8 channels) | |
 | **Player** | mpv, with PipeWire node name `mpv` (mpv's default) | Its IPC socket at `$XDG_RUNTIME_DIR/theater-mpv.sock`, so the router can read the audio track. [mpv-object-audio](https://github.com/praveenchandrahas/mpv-object-audio) opens it and asks for the profile before the film starts |
 | **Tools** | | `ffprobe` (from ffmpeg), to read a file's audio before it plays; `notify-send`, for the pop-ups |

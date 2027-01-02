@@ -43,7 +43,7 @@ this project for the right profile before a film starts), [Roomtone](https://git
 | **Picks the profile** | Atmos and DTS:X play with no upmix (`film`). A 5.1 track gets the ceiling speakers added (`bed`). Stereo, and Chrome, get the full upmix (`stereo`). See [Profiles and upmixes](user/profiles.md). |
 | **Generates the room correction** | `set-eq.py` writes the CamillaDSP file: bass EQ, per-speaker delays and level trims, bass management for the ceiling speakers, and their tone match. Your numbers go in a `room.json`; your speakers in a layout file. See [Your speakers and room](configuration.md). |
 | **Upmixes adaptively** | For stereo, an optional engine separates what is direct sound from what is ambience, and sends only the ambience to the surrounds and the ceiling. If it does not start, the fixed matrix takes over. |
-| **Never leaves you silent** | If CamillaDSP is missing or not ready, the player is put straight on the sound card. If CamillaDSP stalls, the router restarts it. |
+| **Falls back rather than goes quiet** | If CamillaDSP is missing or not ready, the player is put straight on the sound card, without the EQ. If CamillaDSP stalls (running, but passing on almost nothing), the router restarts it. |
 
 ## Install in one line
 

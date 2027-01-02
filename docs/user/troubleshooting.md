@@ -33,7 +33,9 @@ journalctl --user -u theater-upmix.service -n 30    # the adaptive engine
 - **It is the rate limit.** Switches are at least 8 s apart, and Chrome must play for 4 s before it counts.
 - **The layout cannot take the upmix.** Everything then gets `film`. `roomtone-layout --validate` says why.
 - **The router log says `FAILED:`** after `profile A -> B`. `set-eq.py` could not build or load the file; the rest of
-  the line is its last message. It tries again after 30 s. Run `theater-set-eq --upmix=B --dry` to see the problem.
+  the line is its last message. It tries again after 30 s. To see the whole message, run the same build by hand:
+  `theater-set-eq --upmix=B` for an upmix profile (`B` as the log names it, such as `bed:balanced`; this loads it), or
+  `theater-set-eq --write-config=/tmp/x.yml` for `film` (this only builds and checks).
 - **`eq prepare` did nothing.** It only acts with the EQ on, in mode `auto`, on a local file (not a URL), and when
   `ffprobe` is installed.
 
