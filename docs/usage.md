@@ -24,9 +24,10 @@ is how you see what it is doing and change what it does.
 `eq mode`, `eq flavour` and `eq engine` switch the profile straight away if what is playing calls for it. Every option
 of every command is on [Commands](user/commands.md).
 
-!!! tip "EQ off is louder"
-    The room correction mostly cuts: the delays come with level trims of up to a few dB, and the bass filters cut
-    room peaks. So the direct route sounds louder. Compare at matched levels, not by which is louder.
+!!! tip "EQ off is louder (on the author's numbers)"
+    The author's room correction mostly cuts: level trims of up to 4.4 dB and bass filters that cut room peaks. So on
+    his rig the direct route sounds louder. Compare at matched levels, not by which is louder. A neutral room (any
+    layout other than the author's, before you add numbers) has no cuts.
 
 ## What plays how (mode `auto`)
 

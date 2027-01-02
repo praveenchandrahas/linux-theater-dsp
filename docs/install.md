@@ -27,7 +27,8 @@
 
     It needs `python3`, `python3-yaml`, `pipewire-bin` and `systemd`, and recommends `python3-numpy` and
     `python3-scipy` (numpy is needed to generate any profile; scipy only for the adaptive engine). CamillaDSP itself
-    is not packaged: the main repository's `install.sh` fetches the real release and checks its checksum.
+    is not packaged: the main repository's `install.sh` fetches its PipeWire build and checks its checksum (see
+    [First run](user/first-run.md#1-get-camilladsp)).
 
     The package puts files under `/usr` only. Its install and remove scripts do not enable or start services, do not
     write into any home folder, and do not touch CamillaDSP or PipeWire configuration. `theater-setup install` does

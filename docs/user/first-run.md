@@ -10,10 +10,11 @@ in a checkout, use `./scripts/set-eq.py` for `theater-set-eq` and `./scripts/lay
 
 ## 1. Get CamillaDSP
 
-CamillaDSP is not in Ubuntu and not in this package. Either run the main project's `install.sh` (it fetches the pinned
-release into `~/.local/bin` after checking its SHA256), or download a release from
-[github.com/HEnquist/camilladsp](https://github.com/HEnquist/camilladsp/releases) yourself. `camilladsp` must be on
-your `PATH` (`set-eq.py` also looks in `/usr/local/bin`).
+CamillaDSP is not in Ubuntu and not in this package, and it must be a build with the **PipeWire backend**: every
+profile talks to PipeWire (`type: PipeWire` at both ends). Either run the main project's `install.sh`, which fetches
+the pinned PipeWire build (`camilladsp-linux-pipewire-amd64.tar.gz`) into `~/.local/bin` after checking its SHA256, or
+download that asset from [CamillaDSP's releases](https://github.com/HEnquist/camilladsp/releases) yourself
+(choose the `linux-pipewire` one). `camilladsp` must be on your `PATH` (`set-eq.py` also looks in `/usr/local/bin`).
 
 ## 2. Describe your speakers
 

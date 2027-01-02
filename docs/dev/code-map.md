@@ -13,7 +13,7 @@ Every script opens with a docstring or comment that says what it is for and why;
 | `layout.py` | The speaker layout: presets, strict validation, a small YAML reader for when PyYAML is missing, saving with backups, and interface detection from `pw-link -i` or `pactl`. Also the `roomtone-layout` command. The original of Roomtone's `autocal/layout.py`. |
 | `install-autoroute.sh` | Installs the programs into `~/.local/bin` and writes the two user units. Installs the modules before `theater-route`, so a router restarted mid-install never finds `layout.py` missing. `remove` undoes it. |
 | `make-default.sh` | Loads the standing profile and sets up everything so it survives a reboot; `--check` reports only. |
-| `route-mpv.sh` | The manual linker from before the router: make-before-break links for mpv, hard-wired to the author's interface. |
+| `route-mpv.sh` | A manual linker: make-before-break links for mpv by hand, hard-wired to the author's interface and 8 channels. |
 | `ci-test.sh`, `ci-smoke.sh` | The packaging kit's hooks: the full test suite, and the smoke test of an installed package. See [Testing](testing.md). |
 
 ## Packaging (`packaging/`)
